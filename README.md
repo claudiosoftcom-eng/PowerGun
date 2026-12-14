@@ -14,7 +14,7 @@ Jogo de artilharia por turnos, estilo Gunbound e Worms. Roda no navegador, inclu
 | `public/mp.js` | Multiplayer: salas, aprovação, times, espectador, sincronização. |
 | `public/firebase-config.js` | Configuração do Firebase (preencher uma vez). |
 | `database.rules.json` | Regras de segurança do Realtime Database (colar no console do Firebase). |
-| `.github/workflows/pages.yml` | Publica a pasta `public/` no GitHub Pages a cada envio para a `main`. |
+| `.github/workflows/pages.yml` | Publica `public/` no GitHub Pages: a `main` na raiz e a `teste` em `/teste/`. |
 | `FIREBASE.md` | Passo a passo para configurar tudo pelo celular. |
 
 ## Como funciona o multiplayer
@@ -27,11 +27,22 @@ Jogo de artilharia por turnos, estilo Gunbound e Worms. Roda no navegador, inclu
 
 ## Publicar e atualizar
 
-1. Configure o Firebase e o GitHub Pages seguindo o `FIREBASE.md` (uma vez).
-2. Para atualizar: altere os arquivos e envie para a `main`. O GitHub Pages publica sozinho em cerca de 1 minuto.
-3. Para testar antes: crie uma ramificação, altere, teste abrindo `public/index.html?mock=1` em duas abas
-   (`npm run dev` abre um servidor local) e só depois una na `main`.
-4. Para voltar atrás: reverta o commit na `main` (ou use **Actions → rodar de novo** numa versão anterior).
+| Ramificação | Endereço | Para quê |
+|---|---|---|
+| `main` | https://claudiosoftcom-eng.github.io/PowerGun/ | Site público (jogadores). |
+| `teste` | https://claudiosoftcom-eng.github.io/PowerGun/teste/ | Versão de teste (rodapé mostra `TESTE · V x.y.z`). |
+
+O GitHub Pages publica sozinho (cerca de 1 minuto) a cada envio para a `main` ou para a `teste`.
+
+1. **Mudar:** faça a alteração na ramificação `teste` (nunca direto na `main`).
+2. **Testar:** abra o endereço `/teste/` no celular. Para testar salas sem o Firebase, use `/teste/?mock=1` em duas abas.
+   A versão de teste usa o mesmo banco do Firebase que a pública: suba a versão (abaixo) na `teste` para as salas
+   de teste não se misturarem com as dos jogadores.
+3. **Publicar:** com tudo aprovado, una a `teste` na `main`.
+4. **Voltar atrás:** reverta o commit na `main`; o site anterior volta em cerca de 1 minuto.
+
+Se a mudança alterar `database.rules.json`, cole o arquivo novo no console do Firebase
+(Realtime Database → Regras → Publicar). Isso não é automático e vale para as duas versões, já que o banco é o mesmo.
 
 ## Versão
 

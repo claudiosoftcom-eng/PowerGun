@@ -1,27 +1,68 @@
-# Publica a pasta public/ no GitHub Pages a cada envio para a main.
+# Publica o jogo no GitHub Pages.
+#  - Ramificação main  -> site público:     https://<usuario>.github.io/PowerGun/
+#  - Ramificação teste -> endereço de teste: https://<usuario>.github.io/PowerGun/teste/
+# Qualquer envio para uma das duas republica o site inteiro (as duas versões juntas).
+# Só a main pode publicar no Pages; um envio para a teste apenas pede uma nova publicação a partir da main.
 name: Publicar no GitHub Pages
 on:
   push:
-    branches: [main]
+    branches: [main, teste]
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: true
 jobs:
-  deploy:
+  pedir-publicacao:
+    if: github.ref_name != 'main'
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Pedir publicação a partir da main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main --repo "${{ github.repository }}"
+  deploy:
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: true
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Baixar a main (site público)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+      - name: Baixar a ramificação teste (se existir)
+        id: teste
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: teste
+          path: teste
+      - name: Montar o site
+        run: |
+          mkdir -p _site
+          cp -r main/public/. _site/
+          if [ "${{ steps.teste.outcome }}" = "success" ] && [ -d teste/public ]; then
+            mkdir -p _site/teste
+            cp -r teste/public/. _site/teste/
+            # Marca a versão de teste no rodapé da tela inicial, para não confundir com a pública.
+            sed -i 's#<small class="ver">#<small class="ver">TESTE · #' _site/teste/index.html
+            echo "Versão de teste incluída em /teste/"
+          else
+            echo "Sem ramificação teste: publicando só a main"
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: public
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
