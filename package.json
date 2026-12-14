@@ -1,14 +1,9 @@
 {
   "name": "powergun",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "PowerGun - jogo de artilharia por turnos (estilo Gunbound e Worms)",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy:staging": "wrangler deploy --env staging",
-    "deploy": "wrangler deploy"
-  },
-  "devDependencies": {
-    "wrangler": "^4"
+    "dev": "npx --yes serve public"
   }
 }
