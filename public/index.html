@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <title>PowerGun</title>
-<meta name="claude:search" content="Jogo de artilharia por turnos para dois jogadores na mesma tela, no estilo Gunbound e Worms. Mapa largo com terreno destrutível, plataformas de aço indestrutíveis, cavernas, vento variável e dois tipos de projétil. Visual de pôr do sol com tanques coloridos e minimapa.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link href="https://fonts.googleapis.com/css2?family=Russo+One&display=swap" rel="stylesheet">
 <style>
@@ -192,7 +191,7 @@ function genMap(){
   steel=[];
   for(let i=0;i<7;i++){
     const w=0,x=600+i*(1800/7)+rnd(-40,40),y=rnd(TH.sy0,TH.sy1);
-
+    
     for(let yy=Math.floor(y);yy<y+22;yy++)for(let xx=Math.floor(x);xx<x+w;xx++)mask[yy*W+xx]=2;
   }
 }
@@ -839,8 +838,8 @@ const Snd=(()=>{
   };
 })();
 for(const ev of ['pointerdown','pointerup','touchend','click','keydown'])addEventListener(ev,Snd.init);
-{const sb=document.createElement('button');sb.id='zsnd';sb.className='on';sb.textContent='🔊';sb.setAttribute('aria-label','Som');
- sb.addEventListener('click',()=>{const v=sb.classList.toggle('on');Snd.setOn(v);sb.textContent=v?'🔊':'🔇'});
+{const sb=document.createElement('button');sb.id='zsnd';sb.className='on';sb.textContent='\uD83D\uDD0A';sb.setAttribute('aria-label','Som');
+ sb.addEventListener('click',()=>{const v=sb.classList.toggle('on');Snd.setOn(v);sb.textContent=v?'\uD83D\uDD0A':'\uD83D\uDD07'});
  document.getElementById('zm2').appendChild(sb)}
 const pr=document.getElementById('prange'),pv=document.getElementById('pval');
 function setPw(v){
@@ -1014,7 +1013,7 @@ function draw(){
   document.getElementById('b2').style.width=Math.max(0,P[1].hp/P[1].mh*100)+'%';
   document.getElementById('wind').textContent='Vento '+(wind<0?'◀ ':wind>0?'▶ ':'')+Math.abs(wind);
   document.getElementById('st').textContent=t.n+' · Ângulo '+Math.round(t.ang)+'° · Combustível '+Math.max(0,Math.round(t.fuel/t.mf*100))+'%';
-
+  
   document.getElementById('wp').textContent=t.w?'Grande ×'+t.big:'Normal';const rp=Math.round(pw);if(rp!==lastPw){lastPw=rp;pr.value=rp;pv.textContent=rp+'%'}pr.disabled=(aiOn&&turn===1)||state!=='aim';
   const lv=P[turn].pwv||0;if(lv!==lastMk){lastMk=lv;pmk.style.display=lv?'block':'none';if(lv)pmk.style.left='calc(8px + (100% - 16px) * '+((lv-5)/95)+' - 1.5px)'}}
 }
