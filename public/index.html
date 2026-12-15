@@ -129,7 +129,7 @@ button:focus-visible{outline:3px solid var(--p1);outline-offset:2px}
 <div id="qm"><div><h2>Sair da partida?</h2><p>O adversário vence por desistência.</p><div class="g"><button id="qno">Continuar</button><button id="qyes">Sair</button></div></div></div>
 <div id="pick"><div><h2 id="pt"></h2><div id="pg"></div></div></div>
 <div id="end"><div id="cf"></div><div id="ebox"><div id="etro"></div><small id="esub"></small><h2 id="et"></h2><canvas id="ev" width="264" height="168"></canvas><div class="g" style="justify-content:center"><button id="again">Jogar de novo</button><button id="exit" class="ghost">Sair</button></div></div></div>
-<div id="home"><div><div class="hi">💥</div><h1>PowerGun</h1><p>Artilharia por turnos</p><div class="hb"><button id="play">Single Player</button><button id="mpbtn">Multiplayer</button></div></div><small class="ver">V 1.1.0</small></div>
+<div id="home"><div><div class="hi">💥</div><h1>PowerGun</h1><p>Artilharia por turnos</p><div class="hb"><button id="play">Single Player</button><button id="mpbtn">Multiplayer</button></div></div><small class="ver">V 1.1.1</small></div>
 
 <script>
 const W=3000,H=800;let WATER=H-36;
@@ -232,8 +232,9 @@ function move(t,dx){
 function gravity(t){
   if(!t.alive)return false;
   let m=false;
+  if(t.y>=WATER){t.hp=0;t.y=WATER;t.vy=0;return false}// afundou: para de cair (senão o turno nunca termina)
   if(!solid(t.x,t.y+1)){t.vy=Math.min(t.vy+.35,9);for(let i=0;i<t.vy;i++){if(solid(t.x,t.y+1))break;t.y++}m=true}else t.vy=0;
-  if(t.y>WATER){t.hp=0;t.y=WATER}
+  if(t.y>=WATER){t.hp=0;t.y=WATER;t.vy=0;splash(t.x)}
   return m;
 }
 function fire(t,remote){
@@ -362,7 +363,7 @@ function update(){
   Snd.engine(drv?drv.m:-1);if(drv&&drv.m===0)Snd.track();
   for(let i=deco.length-1;i>=0;i--){const d=deco[i];if(!solid(d.x,d.y+(d.up?-3:3))){leaves(d);deco.splice(i,1)}}
   for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.x+=p.vx;p.y+=p.vy;p.vy+=(p.g===undefined?.15:p.g);if(--p.l<=0)parts.splice(i,1)}
-  if(state==='settle'){wait--;if(wait<=0&&!moving&&(!mp||turn===meIdx))nextTurn()}
+  if(state==='settle'){if(wait>90&&P.some(q=>q.alive&&q.hp<=0))wait=90;wait--;if(wait<=0&&!moving&&(!mp||turn===meIdx))nextTurn()}
   shake*=.9;
   if(fit)zt=fitZoom();
   z+=(zt-z)*.12;if(Math.abs(zt-z)<.001)z=zt;setS();

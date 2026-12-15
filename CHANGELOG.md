@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.1.1 – Correções
+- Veículo que cai na água agora explode e a partida termina com o cartaz de vitória (antes o jogo ficava parado).
+- O veículo derrotado explode mais rápido depois do tiro final (cerca de 1,5 s em vez de 5 s).
+
 ## 1.1.0 – Multiplayer online
 - Salas por código, lista de salas abertas e convite por link (`?sala=CODIGO`).
 - O criador aceita ou recusa quem quer entrar; também pode remover jogadores.

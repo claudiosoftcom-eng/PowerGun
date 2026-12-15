@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  const VER = '1.1.0';
+  const VER = '1.1.1';
   const CFG = window.FIREBASE_CONFIG || null;
   const MOCK = /[?&]mock=1/.test(location.search);
   const SZ = { '1v1': 1, '2v2': 2, '3v3': 3 };
