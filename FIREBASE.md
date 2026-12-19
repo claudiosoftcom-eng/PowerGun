@@ -14,8 +14,10 @@ Você vai fazer 3 coisas: **(A)** criar o projeto no Firebase, **(B)** ligar o j
    - Modo: **Bloqueado** (locked mode).
 4. Na aba **Regras** do Realtime Database: apague tudo, cole o conteúdo do arquivo `database.rules.json`
    deste repositório e toque em **Publicar**.
-5. **Criação → Authentication → Vamos começar → Método de login → Anônimo → Ativar → Salvar.**
-   (O jogador entra sem cadastro; isso permite que as regras diferenciem cada pessoa.)
+5. **Criação → Authentication → Vamos começar → Método de login** e ative **dois** provedores:
+   - **Google** → Ativar → escolha o e-mail de suporte → Salvar.
+   - **E-mail/senha** → Ativar (deixe "Link por e-mail" desligado) → Salvar.
+   (O provedor "Anônimo" da versão 1.1.0 não é mais necessário.)
 6. **Engrenagem ⚙ → Configurações do projeto → Geral → Seus apps → ícone `</>` (Web)**:
    apelido `PowerGun`, **não** marque Hosting → **Registrar app**.
    Vai aparecer um bloco `firebaseConfig = { apiKey: ..., authDomain: ..., databaseURL: ..., projectId: ..., appId: ... }`.
@@ -40,7 +42,21 @@ Essas chaves **não são segredo** (ficam visíveis em qualquer site que usa Fir
 4. O endereço do jogo é `https://SEU-USUARIO.github.io/NOME-DO-REPOSITORIO/` (aparece em Settings → Pages).
 5. Volte ao Firebase: **Authentication → Configurações → Domínios autorizados → Adicionar domínio** e coloque `SEU-USUARIO.github.io`.
 
-Pronto: abra o endereço em dois aparelhos, toque em **Multiplayer**, crie uma sala em um e entre pelo código no outro.
+## D. Administração: quem pode entrar no multiplayer
+
+- O administrador é o e-mail **claudio.softcom@gmail.com**. **Entre primeiro**, no seu celular: **Multiplayer → Continuar com Google**
+  com essa conta. Com o Google o e-mail já vem confirmado e o menu **🛠 Administração** aparece na hora.
+  (Se preferir e-mail e senha, o app pede para confirmar o e-mail pelo link que o Firebase envia.)
+- Cada pessoa nova toca em **Multiplayer**, escolhe **Google** ou **e-mail e senha** (aba **Cadastrar**) e fica em
+  "Aguardando aprovação". O Single Player continua livre para todos.
+- Em **🛠 Administração** há as abas **Pendentes**, **Aprovados** e **Bloqueados**. Toque em **✅ Aceitar** para liberar,
+  **⛔ Bloquear** para cortar o acesso e **Desbloquear** para voltar atrás. O usuário vê a mudança na hora,
+  sem sair do jogo; quem é bloqueado no meio de uma sala é derrubado.
+- Importante: **as regras do banco (passo A4) precisam ser republicadas** com o `database.rules.json` desta versão,
+  porque é nelas que a aprovação é imposta de verdade. Sem isso, qualquer conta poderia usar o multiplayer.
+- Nada impede o Single Player de ser aberto por qualquer pessoa: o site é estático. Só o multiplayer exige conta aprovada.
+
+Pronto: abra o endereço em dois aparelhos, toque em **Multiplayer**, entre, aprove o segundo usuário, crie uma sala em um e entre pelo código no outro.
 
 ## Recomendado: limitar a chave por site (segurança extra)
 
@@ -52,6 +68,7 @@ Assim a chave só funciona a partir do seu jogo.
 
 Para ver a interface sem configurar nada: abra o jogo com `?mock=1` no endereço, por exemplo
 `.../index.html?mock=1`, em **duas abas do mesmo navegador**. As salas funcionam só entre essas abas.
+No modo simulado o botão Google pede um e-mail digitado e não há regras: serve só para testar a interface.
 
 ## Limites e cuidados
 

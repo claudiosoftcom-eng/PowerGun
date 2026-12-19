@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## 1.2.0 – Contas e administração
+- Login com Google ou e-mail e senha, e cadastro de novos usuários (Multiplayer).
+- Novos cadastros ficam pendentes até o administrador aceitar.
+- Menu 🛠 Administração (claudio.softcom@gmail.com): abas Pendentes, Aprovados e Bloqueados, com Aceitar, Bloquear e Desbloquear em tempo real.
+- Bloqueio vale na hora, até no meio de uma sala. Aprovação libera a tela do usuário automaticamente.
+- Regras do banco atualizadas: só contas aprovadas acessam salas; só o administrador (e-mail confirmado) altera status.
+- Recuperação de senha por e-mail. O Single Player continua livre.
+- Atenção: é preciso ativar Google e E-mail/senha no Firebase e republicar `database.rules.json` (veja FIREBASE.md).
+
 ## 1.1.1 – Correções
 - Veículo que cai na água agora explode e a partida termina com o cartaz de vitória (antes o jogo ficava parado).
 - O veículo derrotado explode mais rápido depois do tiro final (cerca de 1,5 s em vez de 5 s).

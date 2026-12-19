@@ -5,11 +5,13 @@
  *  - Só o jogador da vez controla o veículo. Ele envia: posição/mira (a cada 0,1 s), o tiro e o resultado.
  *  - Quando o turno termina, ele envia um "retrato" do estado (posições, vida, vento) e todos se alinham.
  *  - Espectadores recebem tudo e não têm nenhum controle.
- *  - Segurança básica: as regras do banco (database.rules.json) só deixam jogadores da sala gravar jogadas.
+ *  - Acesso: login com Google ou e-mail/senha. O administrador aprova ou bloqueia cada cadastro (menu Administração).
+ *  - Segurança: as regras do banco (database.rules.json) só liberam o multiplayer para contas aprovadas.
  */
 (function () {
   'use strict';
-  const VER = '1.1.1';
+  const VER = '1.2.0';
+  const ADMIN_EMAIL = 'claudio.softcom@gmail.com';
   const CFG = window.FIREBASE_CONFIG || null;
   const MOCK = /[?&]mock=1/.test(location.search);
   const SZ = { '1v1': 1, '2v2': 2, '3v3': 3 };
@@ -40,7 +42,7 @@
 #mp button.red{background:#ff5a4d;color:#fff}
 #mp button.on{background:var(--p1);color:#2a1a00}
 #mp button:disabled{opacity:.4}
-#mp input[type=text]{font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:0;background:rgba(255,255,255,.95);color:#2a1a00;min-width:0;width:100%;user-select:text;-webkit-user-select:text}
+#mp input[type=text],#mp input[type=email],#mp input[type=password]{font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:0;background:rgba(255,255,255,.95);color:#2a1a00;min-width:0;width:100%;user-select:text;-webkit-user-select:text}
 #mp input.cd{text-transform:uppercase;letter-spacing:.2em;text-align:center;width:130px}
 #mp .dot{display:inline-block;width:12px;height:12px;border-radius:50%;border:1.5px solid rgba(255,255,255,.5);vertical-align:-1px;margin-right:6px}
 #mp .slot{background:rgba(0,0,0,.25);border-radius:10px;padding:8px 10px;font-size:13px;min-height:36px;display:flex;align-items:center;gap:6px}
@@ -48,23 +50,40 @@
 #mp .t0{border-left:4px solid #4aa3ff}
 #mp .t1{border-left:4px solid #ff5a4d}
 #mp .warn{color:#ffd23f;font-size:13px}
+#mp .sep{text-align:center;font-size:12px;opacity:.6;margin:2px 0}
+#mp .acct{font-size:12px;opacity:.85;text-align:center}
+#mp button.link{background:none;text-decoration:underline;height:32px;padding:0;font-size:13px;opacity:.85}
+#mp button.gg{background:#fff;color:#2a1a00}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 96px);background:rgba(26,22,48,.97);color:#fff3e0;padding:10px 16px;border-radius:12px;font-size:13px;z-index:9;display:none;max-width:86vw;text-align:center;border:1px solid rgba(255,255,255,.25)}
 `;
   document.head.appendChild(css);
 
   /* ---------- adaptador: Firebase real ---------- */
   function makeFirebase(cfg) {
-    let M = null, db = null;
+    let M = null, db = null, Au = null, auth = null;
+    const norm = u => u ? { uid: u.uid, email: (u.email || '').toLowerCase(), name: u.displayName || '', verified: !!u.emailVerified, provider: (u.providerData || []).some(p => p.providerId === 'google.com') ? 'google' : 'senha' } : null;
     return {
       async init() {
         const base = 'https://www.gstatic.com/firebasejs/10.14.1/';
-        const [A, Au, D] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-database.js')]);
-        M = D;
+        const [A, A2, D] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-database.js')]);
+        M = D; Au = A2;
         const app = A.initializeApp(cfg);
-        const auth = Au.getAuth(app);
+        auth = Au.getAuth(app);
         db = D.getDatabase(app);
-        const cred = await Au.signInAnonymously(auth);
-        return cred.user.uid;
+      },
+      auth: {
+        user: async () => { await auth.authStateReady(); return norm(auth.currentUser); },
+        google: async () => norm((await Au.signInWithPopup(auth, new Au.GoogleAuthProvider())).user),
+        signIn: async (e, p) => norm((await Au.signInWithEmailAndPassword(auth, e, p)).user),
+        signUp: async (e, p, n) => {
+          const c = await Au.createUserWithEmailAndPassword(auth, e, p);
+          try { if (n) await Au.updateProfile(c.user, { displayName: n }); await Au.sendEmailVerification(c.user); } catch (x) { console.warn(x); }
+          return norm(c.user);
+        },
+        reset: e => Au.sendPasswordResetEmail(auth, e),
+        verifyMail: () => Au.sendEmailVerification(auth.currentUser),
+        refresh: async () => { await auth.currentUser.reload(); await auth.currentUser.getIdToken(true); return norm(auth.currentUser); },
+        signOut: () => Au.signOut(auth)
       },
       set: (p, v) => M.set(M.ref(db, p), v),
       update: (p, v) => M.update(M.ref(db, p), v),
@@ -85,7 +104,13 @@
   /* ---------- adaptador: simulado (testes locais, ?mock=1; usa localStorage entre abas) ---------- */
   function makeMock() {
     const KEY = 'pgmock';
-    let uid; try { uid = sessionStorage.getItem('pguid'); if (!uid) { uid = 'u' + Math.random().toString(36).slice(2, 9); sessionStorage.setItem('pguid', uid); } } catch (e) { uid = 'u' + Math.random().toString(36).slice(2, 9); }
+    const AK = 'pgmock-auth';
+    let cur = null; try { cur = JSON.parse(sessionStorage.getItem('pguser') || 'null'); } catch (e) { }
+    const uidOf = e => 'u_' + e.replace(/[^a-z0-9]/gi, '_');
+    const rdA = () => { try { return JSON.parse(localStorage.getItem(AK) || '{}'); } catch (e) { return {}; } };
+    const wrA = d => localStorage.setItem(AK, JSON.stringify(d));
+    const setCur = u => { cur = u; try { u ? sessionStorage.setItem('pguser', JSON.stringify(u)) : sessionStorage.removeItem('pguser'); } catch (e) { } return u; };
+    window.__mockVerify = e => { const A = rdA(); if (A[e]) { A[e].verified = true; wrA(A); } };
     const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
     const save = d => localStorage.setItem(KEY, JSON.stringify(d));
     const ks = p => p.split('/').filter(Boolean);
@@ -105,12 +130,35 @@
     addEventListener('pagehide', () => { const d = read(); for (const [p, v] of disc) put(d, p, v); save(d); });
     const later = () => setTimeout(fire, 0);
     return {
-      init: async () => uid,
+      init: async () => { },
+      auth: {
+        user: async () => cur,
+        google: async () => {
+          const e = (prompt('E-mail do Google (simulado):') || '').trim().toLowerCase();
+          if (!e) throw { code: 'auth/popup-closed-by-user' };
+          return setCur({ uid: uidOf(e), email: e, name: e.split('@')[0], verified: true, provider: 'google' });
+        },
+        signIn: async (e, p) => {
+          e = e.toLowerCase(); const a = rdA()[e];
+          if (!a || a.pw !== p) throw { code: 'auth/invalid-credential' };
+          return setCur({ uid: uidOf(e), email: e, name: a.name, verified: !!a.verified, provider: 'senha' });
+        },
+        signUp: async (e, p, n) => {
+          e = e.toLowerCase(); const A = rdA();
+          if (A[e]) throw { code: 'auth/email-already-in-use' };
+          if (p.length < 6) throw { code: 'auth/weak-password' };
+          A[e] = { pw: p, name: n || '', verified: false }; wrA(A);
+          return setCur({ uid: uidOf(e), email: e, name: n || '', verified: false, provider: 'senha' });
+        },
+        reset: async () => { }, verifyMail: async () => { },
+        refresh: async () => { const a = rdA()[cur.email]; if (a && a.verified) cur.verified = true; return setCur(cur); },
+        signOut: async () => { setCur(null); }
+      },
       set: async (p, v) => { const d = read(); put(d, p, v); save(d); later(); },
       update: async (p, o) => { const d = read(); for (const k of Object.keys(o)) put(d, p + '/' + k, o[k]); save(d); later(); },
       remove: async p => { const d = read(); put(d, p, null); save(d); later(); },
       get: async p => get(read(), p),
-      push: async (p, v) => { const d = read(); const k = String(Date.now()).padStart(14, '0') + '-' + String(++cnt).padStart(5, '0') + uid; put(d, p + '/' + k, v); save(d); later(); return k; },
+      push: async (p, v) => { const d = read(); const k = String(Date.now()).padStart(14, '0') + '-' + String(++cnt).padStart(5, '0') + (cur ? cur.uid : 'x'); put(d, p + '/' + k, v); save(d); later(); return k; },
       on: (p, cb) => { const s = { t: 'v', p, cb, j: undefined }; subs.add(s); later(); return () => subs.delete(s); },
       onAdd: (p, cb, after) => { const s = { t: 'a', p, cb, after, seen: new Set() }; subs.add(s); later(); return () => subs.delete(s); },
       onDisc: async (p, v) => { disc.push([p, v]); },
@@ -152,24 +200,225 @@
     mark(); parent.appendChild(g);
   }
 
-  async function ensureDb() {
-    if (db) return true;
+  // 'ok' | 'cfg' (Firebase não configurado) | 'err' (sem conexão)
+  async function initDb() {
+    if (db) return 'ok';
     try {
-      if (MOCK) { db = makeMock(); uid = await db.init(); return true; }
-      if (!CFG || !CFG.apiKey || /COLE|YOUR|XXXX/i.test(CFG.apiKey)) { toast('O servidor do multiplayer ainda não foi configurado (veja FIREBASE.md).'); return false; }
-      db = makeFirebase(CFG); uid = await db.init(); return true;
-    } catch (e) { db = null; console.warn(e); toast('Não foi possível conectar ao servidor. Tente de novo.'); return false; }
+      if (MOCK) { db = makeMock(); await db.init(); return 'ok'; }
+      if (!CFG || !CFG.apiKey || /COLE|YOUR|XXXX/i.test(CFG.apiKey)) return 'cfg';
+      db = makeFirebase(CFG); await db.init(); return 'ok';
+    } catch (e) { db = null; console.warn(e); return 'err'; }
+  }
+  const ensureDb = async () => !!(db && uid);
+
+  /* ---------- conta: entrar, cadastrar, aprovação ---------- */
+  let acct = null, isAdmin = false, selfUn = null, homeUns = [], admTab = 'pending', onPending = false;
+  const ERR = {
+    'auth/invalid-credential': 'E-mail ou senha incorretos.', 'auth/wrong-password': 'E-mail ou senha incorretos.', 'auth/user-not-found': 'E-mail ou senha incorretos.',
+    'auth/invalid-email': 'E-mail inválido.', 'auth/email-already-in-use': 'Este e-mail já está cadastrado. Toque em Entrar.',
+    'auth/weak-password': 'A senha precisa ter pelo menos 6 caracteres.', 'auth/missing-password': 'Digite a senha.',
+    'auth/network-request-failed': 'Sem conexão com a internet.', 'auth/too-many-requests': 'Muitas tentativas. Aguarde um pouco e tente de novo.',
+    'auth/popup-blocked': 'O navegador bloqueou a janela do Google. Libere pop-ups para este site e tente de novo.',
+    'auth/unauthorized-domain': 'O endereço deste site ainda não foi autorizado no Firebase (veja FIREBASE.md).',
+    'auth/operation-not-allowed': 'Esse tipo de login ainda não foi ativado no Firebase (veja FIREBASE.md).',
+    'auth/account-exists-with-different-credential': 'Já existe uma conta com este e-mail usando outro método de login.'
+  };
+  const errMsg = e => ERR[(e && e.code) || ''] || ('Erro: ' + ((e && (e.code || e.message)) || 'tente de novo'));
+  const fmtDate = t => { try { return new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+
+  function stopList() {
+    if (unList) { unList(); unList = null; }
+    homeUns.forEach(u => { try { u(); } catch (e) { } }); homeUns = [];
+  }
+  function toMenu() { stopList(); closeMp(); $('home').style.display = 'grid'; }
+
+  async function startMp(prefill) {
+    stopList(); onPending = false;
+    const w = page(); w.appendChild(rowEl([btn('← Voltar', toMenu)])); w.appendChild(el('h2', null, 'Multiplayer'));
+    w.appendChild(el('div', 'mut', 'Conectando…'));
+    const r = await initDb();
+    if (r !== 'ok') {
+      const w2 = page(); w2.appendChild(rowEl([btn('← Voltar', toMenu)])); w2.appendChild(el('h2', null, 'Multiplayer'));
+      const c = card();
+      c.appendChild(el('div', 'warn', r === 'cfg' ? 'O servidor do multiplayer ainda não foi configurado. Veja o arquivo FIREBASE.md.' : 'Não foi possível conectar ao servidor. Verifique a internet e tente de novo.'));
+      if (r === 'err') c.appendChild(btn('Tentar de novo', () => startMp(prefill), 'pri'));
+      w2.appendChild(c); return;
+    }
+    let u = null; try { u = await db.auth.user(); } catch (e) { console.warn(e); }
+    if (!u) return screenAuth(prefill);
+    afterLogin(u, prefill);
+  }
+
+  async function afterLogin(u, prefill) {
+    acct = u; uid = u.uid; isAdmin = u.email === ADMIN_EMAIL && u.verified;
+    if (u.email === ADMIN_EMAIL && !u.verified) return screenVerify(u, prefill);
+    let rec = null;
+    try {
+      rec = await db.get('users/' + uid);
+      if (!rec) {
+        rec = { email: u.email, name: (u.name || u.email.split('@')[0]).slice(0, 60), prov: u.provider, status: isAdmin ? 'approved' : 'pending', ts: Date.now() };
+        await db.set('users/' + uid, rec);
+      } else if (isAdmin && rec.status !== 'approved') { await db.update('users/' + uid, { status: 'approved' }); rec.status = 'approved'; }
+    } catch (e) {
+      console.warn(e);
+      const w = page(); w.appendChild(el('h2', null, 'Não foi possível verificar seu cadastro'));
+      const c = card(); c.appendChild(el('div', 'warn', 'Confira se as regras do Firebase foram publicadas (veja FIREBASE.md) e tente de novo.'));
+      c.appendChild(btn('Tentar de novo', () => afterLogin(u, prefill), 'pri')); c.appendChild(btn('Sair da conta', logout));
+      w.appendChild(c); return;
+    }
+    watchSelf();
+    if (isAdmin || rec.status === 'approved') return screenHome(prefill);
+    if (rec.status === 'blocked') return screenBlocked();
+    screenPending();
+  }
+
+  // acompanha o próprio cadastro: aprovação libera a tela na hora; bloqueio derruba na hora
+  function watchSelf() {
+    if (selfUn) { selfUn(); selfUn = null; }
+    let last = null;
+    selfUn = db.on('users/' + uid + '/status', st => {
+      const prev = last; last = st;
+      if (isAdmin) return;
+      if (st === 'approved' && onPending) { onPending = false; toast('Seu acesso foi aprovado!'); screenHome(); }
+      else if (st === 'blocked' && prev !== 'blocked' && prev !== null) { leaveRoom({ quiet: true }); screenBlocked(); }
+    });
+  }
+
+  async function logout() {
+    leaveRoom({ quiet: true }); stopList(); onPending = false;
+    if (selfUn) { selfUn(); selfUn = null; }
+    try { if (db) await db.auth.signOut(); } catch (e) { console.warn(e); }
+    acct = null; uid = null; isAdmin = false;
+    closeMp(); $('home').style.display = 'grid'; toast('Você saiu da conta.');
+  }
+
+  function screenAuth(prefill, mode) {
+    mode = mode || 'in'; stopList(); onPending = false;
+    const w = page();
+    w.appendChild(rowEl([btn('← Voltar', toMenu)]));
+    w.appendChild(el('h2', null, mode === 'in' ? 'Entrar' : 'Criar conta'));
+    w.appendChild(el('div', 'acct', 'Para jogar online é preciso ter uma conta aprovada pelo administrador.'));
+    let busy = false;
+    const run = async fn => {
+      if (busy) return; busy = true;
+      try { const u = await fn(); if (u) { busy = false; afterLogin(u, prefill); return; } }
+      catch (e) { const c = (e && e.code) || ''; if (c !== 'auth/popup-closed-by-user' && c !== 'auth/cancelled-popup-request') toast(errMsg(e)); }
+      busy = false;
+    };
+    const g = card(); g.appendChild(btn('Continuar com Google', () => run(() => db.auth.google()), 'gg')); w.appendChild(g);
+    w.appendChild(el('div', 'sep', '— ou com e-mail e senha —'));
+    const c = card();
+    c.appendChild(rowEl([btn('Entrar', () => screenAuth(prefill, 'in'), mode === 'in' ? 'on' : ''), btn('Cadastrar', () => screenAuth(prefill, 'up'), mode === 'up' ? 'on' : '')]));
+    let ni = null;
+    if (mode === 'up') { c.appendChild(el('label', null, 'Seu nome')); ni = el('input'); ni.type = 'text'; ni.maxLength = 30; ni.placeholder = 'Como quer ser chamado'; ni.autocomplete = 'name'; c.appendChild(ni); }
+    c.appendChild(el('label', null, 'E-mail')); const ei = el('input'); ei.type = 'email'; ei.autocomplete = 'email'; ei.placeholder = 'voce@exemplo.com'; ei.autocapitalize = 'none'; c.appendChild(ei);
+    c.appendChild(el('label', null, mode === 'up' ? 'Senha (mínimo 6 caracteres)' : 'Senha')); const pi = el('input'); pi.type = 'password'; pi.autocomplete = mode === 'up' ? 'new-password' : 'current-password'; c.appendChild(pi);
+    const go = () => {
+      const em = ei.value.trim().toLowerCase(), pw = pi.value;
+      if (!/^\S+@\S+\.\S+$/.test(em)) return toast('Digite um e-mail válido.');
+      if (!pw) return toast('Digite a senha.');
+      if (mode === 'up') { if (pw.length < 6) return toast('A senha precisa ter pelo menos 6 caracteres.'); return run(() => db.auth.signUp(em, pw, (ni.value || '').trim().slice(0, 30))); }
+      return run(() => db.auth.signIn(em, pw));
+    };
+    pi.onkeydown = ev => { if (ev.key === 'Enter') go(); };
+    c.appendChild(btn(mode === 'in' ? 'Entrar' : 'Criar conta', go, 'pri'));
+    if (mode === 'in') c.appendChild(btn('Esqueci minha senha', async () => {
+      const em = ei.value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(em)) return toast('Digite seu e-mail acima primeiro.');
+      try { await db.auth.reset(em); toast('Se o e-mail estiver cadastrado, enviamos um link para criar nova senha.'); } catch (e) { toast(errMsg(e)); }
+    }, 'link'));
+    else c.appendChild(el('small', null, 'Depois do cadastro, o administrador precisa aprovar seu acesso. Você verá a liberação aqui, sem precisar refazer nada.'));
+    w.appendChild(c);
+  }
+
+  function screenVerify(u, prefill) {
+    stopList();
+    const w = page(); w.appendChild(el('h2', null, 'Confirme seu e-mail'));
+    const c = card();
+    c.appendChild(el('div', null, 'Para usar a conta de administrador com e-mail e senha, é preciso confirmar o endereço ' + u.email + '. Enviamos um link para a sua caixa de entrada (veja também o spam).'));
+    c.appendChild(el('small', null, 'Dica: entrar com o Google dispensa esta etapa.'));
+    c.appendChild(btn('Já confirmei', async () => {
+      try { const u2 = await db.auth.refresh(); if (u2.verified) afterLogin(u2, prefill); else toast('Ainda não confirmado. Abra o link do e-mail e toque aqui de novo.'); } catch (e) { toast(errMsg(e)); }
+    }, 'pri'));
+    c.appendChild(btn('Reenviar e-mail', async () => { try { await db.auth.verifyMail(); toast('E-mail reenviado.'); } catch (e) { toast(errMsg(e)); } }));
+    c.appendChild(btn('Sair da conta', logout));
+    w.appendChild(c);
+  }
+
+  function screenPending() {
+    stopList(); onPending = true;
+    const w = page(); w.appendChild(rowEl([btn('← Voltar', toMenu)])); w.appendChild(el('h2', null, 'Aguardando aprovação'));
+    const c = card();
+    c.appendChild(el('div', null, 'Seu cadastro (' + acct.email + ') foi enviado. Assim que o administrador aprovar, o multiplayer é liberado aqui automaticamente.'));
+    c.appendChild(el('small', null, 'Enquanto isso, o Single Player já está disponível.'));
+    c.appendChild(btn('Sair da conta', logout));
+    w.appendChild(c);
+  }
+
+  function screenBlocked() {
+    stopList(); onPending = false; lobbyOn = false;
+    const w = page(); w.appendChild(rowEl([btn('← Voltar', toMenu)])); w.appendChild(el('h2', null, 'Acesso bloqueado'));
+    const c = card();
+    c.appendChild(el('div', null, 'O administrador bloqueou o acesso desta conta (' + (acct ? acct.email : '') + ') ao multiplayer. O Single Player continua liberado.'));
+    c.appendChild(btn('Sair da conta', logout));
+    w.appendChild(c);
+  }
+
+  /* ---------- administração ---------- */
+  function screenAdmin() {
+    if (!isAdmin) return;
+    stopList();
+    const w = page();
+    w.appendChild(rowEl([btn('← Voltar', () => screenHome())]));
+    w.appendChild(el('h2', null, 'Administração'));
+    w.appendChild(el('div', 'acct', 'Aceite ou bloqueie o acesso de cada usuário ao multiplayer. A mudança vale na hora.'));
+    const tabs = el('div', 'row c'); w.appendChild(tabs);
+    const list = el('div', 'card2'); w.appendChild(list);
+    let data = {};
+    const setSt = async (id, st, nome) => {
+      try { await db.update('users/' + id, { status: st }); toast(nome + (st === 'approved' ? ' liberado.' : ' bloqueado.')); } catch (e) { console.warn(e); toast('Não foi possível alterar. Confira as regras do Firebase.'); }
+    };
+    const render = () => {
+      const us = Object.entries(data || {}).map(([id, u]) => Object.assign({ id }, u)).filter(u => u.id !== uid && u.email !== ADMIN_EMAIL);
+      const by = { pending: [], approved: [], blocked: [] };
+      us.forEach(u => (by[u.status] || by.pending).push(u));
+      const names = { pending: 'Pendentes', approved: 'Aprovados', blocked: 'Bloqueados' };
+      tabs.innerHTML = '';
+      for (const k of ['pending', 'approved', 'blocked']) tabs.appendChild(btn(names[k] + ' (' + by[k].length + ')', () => { admTab = k; render(); }, admTab === k ? 'on' : ''));
+      list.innerHTML = '';
+      const arr = by[admTab].sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      if (!arr.length) list.appendChild(el('small', null, admTab === 'pending' ? 'Nenhum cadastro aguardando aprovação.' : 'Ninguém nesta lista.'));
+      for (const u of arr) {
+        const r = el('div', 'slot'); const t = el('div', 'grow');
+        t.appendChild(el('div', null, u.name || u.email));
+        t.appendChild(el('small', null, u.email + ' · ' + (u.prov === 'google' ? 'Google' : 'e-mail/senha') + ' · ' + fmtDate(u.ts)));
+        t.style.whiteSpace = 'normal'; r.appendChild(t);
+        const nome = u.name || u.email;
+        if (admTab !== 'approved') r.appendChild(btn(admTab === 'blocked' ? 'Desbloquear' : '✅ Aceitar', () => setSt(u.id, 'approved', nome), 's pri'));
+        if (admTab !== 'blocked') r.appendChild(btn('⛔ Bloquear', () => setSt(u.id, 'blocked', nome), 's red'));
+        list.appendChild(r);
+      }
+    };
+    render();
+    homeUns.push(db.on('users', v => { data = v || {}; render(); }));
   }
 
   /* ---------- telas: início ---------- */
-  function stopList() { if (unList) { unList(); unList = null; } }
   async function screenHome(prefill) {
-    stopList(); lobbyOn = false;
+    stopList(); lobbyOn = false; onPending = false;
     const w = page();
-    w.appendChild(rowEl([btn('← Voltar', () => { stopList(); closeMp(); $('home').style.display = 'grid'; })]));
+    w.appendChild(rowEl([btn('← Voltar', toMenu), btn('Sair da conta', logout, 's')], 'sp'));
     w.appendChild(el('h2', null, 'Multiplayer'));
-    const c1 = card(); c1.appendChild(el('label', null, 'Seu nome'));
-    const ni = el('input'); ni.type = 'text'; ni.maxLength = 12; ni.placeholder = 'Jogador'; ni.value = getName(); c1.appendChild(ni); w.appendChild(c1);
+    w.appendChild(el('div', 'acct', '👤 ' + (acct ? (acct.name || acct.email) + (acct.name ? ' · ' + acct.email : '') : '')));
+    if (isAdmin) {
+      const ab = btn('🛠 Administração', () => screenAdmin(), 's'); ab.style.alignSelf = 'center'; w.appendChild(ab);
+      homeUns.push(db.on('users', v => {
+        const n = Object.values(v || {}).filter(u => u && u.status === 'pending').length;
+        ab.textContent = '🛠 Administração' + (n ? ' · ' + n + ' pendente' + (n > 1 ? 's' : '') : '');
+        ab.className = 's' + (n ? ' pri' : '');
+      }));
+    }
+    const c1 = card(); c1.appendChild(el('label', null, 'Seu nome no jogo'));
+    const ni = el('input'); ni.type = 'text'; ni.maxLength = 12; ni.placeholder = 'Jogador'; ni.value = getName() || (acct && acct.name ? cleanName(acct.name) : ''); c1.appendChild(ni); w.appendChild(c1);
     const nm = () => { const n = cleanName(ni.value); saveName(n); return n; };
 
     const c2 = card();
@@ -185,20 +434,18 @@
     const c4 = card(); c4.appendChild(el('label', null, 'Salas abertas'));
     const list = el('div', 'card2'); list.style.padding = '0'; list.style.background = 'none';
     c4.appendChild(list); w.appendChild(c4);
-    if (await ensureDb()) {
-      unList = db.on('lobby', v => {
-        list.innerHTML = '';
-        const ents = Object.entries(v || {}).filter(([c, r]) => r && r.v === VER && r.hn && Date.now() - r.ts < 10800000);
-        if (!ents.length) { list.appendChild(el('small', null, 'Nenhuma sala aberta agora. Crie a sua!')); return; }
-        for (const [c, r] of ents) {
-          const full = r.cnt >= r.max;
-          const t = el('div', 'grow', r.hn + ' · ' + fmtLabel(r.fmt) + ' · ' + r.cnt + '/' + r.max);
-          const row = rowEl([t, btn(full ? 'Cheia' : 'Entrar', () => joinRoom(c, 'p', nm()), 's' + (full ? '' : ' pri')), btn('👁', () => joinRoom(c, 's', nm()), 's')], 'sp');
-          row.querySelector('button').disabled = full;
-          list.appendChild(el('div', 'slot')).appendChild(row).style.width = '100%';
-        }
-      });
-    } else { list.appendChild(el('small', 'warn', 'Servidor não configurado: veja o arquivo FIREBASE.md.')); }
+    unList = db.on('lobby', v => {
+      list.innerHTML = '';
+      const ents = Object.entries(v || {}).filter(([c, r]) => r && r.v === VER && r.hn && Date.now() - r.ts < 10800000);
+      if (!ents.length) { list.appendChild(el('small', null, 'Nenhuma sala aberta agora. Crie a sua!')); return; }
+      for (const [c, r] of ents) {
+        const full = r.cnt >= r.max;
+        const t = el('div', 'grow', r.hn + ' · ' + fmtLabel(r.fmt) + ' · ' + r.cnt + '/' + r.max);
+        const row = rowEl([t, btn(full ? 'Cheia' : 'Entrar', () => joinRoom(c, 'p', nm()), 's' + (full ? '' : ' pri')), btn('👁', () => joinRoom(c, 's', nm()), 's')], 'sp');
+        row.querySelector('button').disabled = full;
+        list.appendChild(el('div', 'slot')).appendChild(row).style.width = '100%';
+      }
+    });
   }
 
   /* ---------- telas: criar sala ---------- */
@@ -635,8 +882,8 @@
   });
 
   /* ---------- início ---------- */
-  $('mpbtn').addEventListener('click', () => { $('home').style.display = 'none'; screenHome(); });
+  $('mpbtn').addEventListener('click', () => { $('home').style.display = 'none'; startMp(); });
   const inv = new URLSearchParams(location.search).get('sala');
-  if (inv) { $('home').style.display = 'none'; screenHome(inv); }
-  window.__pg = { get S() { return S; }, get uid() { return uid; }, get code() { return code; } };
+  if (inv) { $('home').style.display = 'none'; startMp(inv); }
+  window.__pg = { get S() { return S; }, get uid() { return uid; }, get code() { return code; }, get admin() { return isAdmin; } };
 })();

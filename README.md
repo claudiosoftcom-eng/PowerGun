@@ -3,7 +3,7 @@
 Jogo de artilharia por turnos, estilo Gunbound e Worms. Roda no navegador, inclusive no celular.
 
 - **Single Player** contra a IA: 6 veículos, 5 mapas, terreno destrutível.
-- **Multiplayer online** (v1.1.0): salas por código, 1x1, 2x2 e 3x3, times escolhidos ou sorteados,
+- **Multiplayer online** (v1.2.0, com login Google ou e-mail e senha e aprovação do administrador): salas por código, 1x1, 2x2 e 3x3, times escolhidos ou sorteados,
   espectadores e tempo de turno de até 30 s.
 
 ## Estrutura
@@ -11,7 +11,7 @@ Jogo de artilharia por turnos, estilo Gunbound e Worms. Roda no navegador, inclu
 | Arquivo | Para que serve |
 |---|---|
 | `public/index.html` | O jogo (Single Player e a tela de partida). |
-| `public/mp.js` | Multiplayer: salas, aprovação, times, espectador, sincronização. |
+| `public/mp.js` | Multiplayer: login, administração, salas, aprovação, times, espectador, sincronização. |
 | `public/firebase-config.js` | Configuração do Firebase (preencher uma vez). |
 | `database.rules.json` | Regras de segurança do Realtime Database (colar no console do Firebase). |
 | `.github/workflows/pages.yml` | Publica `public/` no GitHub Pages: a `main` na raiz e a `teste` em `/teste/`. |
